@@ -7,7 +7,13 @@ function App() {
   const [noteText, setNoteText] = useState('');
   const [graphData, setGraphData] = useState({ nodes: [], links: [] });
   const [isLoading, setIsLoading] = useState(false);
-  const [selectedNode, setSelectedNode] = useState(null); // State for the modal
+  const [selectedNode, setSelectedNode] = useState(null);
+  
+  // --- NEW STATE FOR FLASHCARDS ---
+  const [activeView, setActiveView] = useState('mindmap'); // 'mindmap' or 'flashcards'
+  const [currentCardIndex, setCurrentCardIndex] = useState(0);
+  const [isFlipped, setIsFlipped] = useState(false);
+  
   const svgRef = useRef();
   const simulationRef = useRef();
 
@@ -18,6 +24,8 @@ function App() {
     }
     setIsLoading(true);
     setGraphData({ nodes: [], links: [] });
+    setCurrentCardIndex(0); // Reset flashcard index
+    setIsFlipped(false); // Reset flip state
     
     const result = await generateMindMapData(noteText);
     
@@ -25,15 +33,24 @@ function App() {
     setIsLoading(false);
   };
 
-  // Function to handle node clicks
   const handleNodeClick = (event, d) => {
-    // We stop propagation to prevent the SVG's zoom handler from firing on click
     event.stopPropagation(); 
     setSelectedNode(d);
   };
 
+  // --- FLASHCARD NAVIGATION LOGIC ---
+  const handleNextCard = () => {
+    setIsFlipped(false); // Unflip card on navigation
+    setCurrentCardIndex((prevIndex) => (prevIndex + 1) % graphData.nodes.length);
+  };
+
+  const handlePrevCard = () => {
+    setIsFlipped(false); // Unflip card on navigation
+    setCurrentCardIndex((prevIndex) => (prevIndex - 1 + graphData.nodes.length) % graphData.nodes.length);
+  };
+
   useEffect(() => {
-    if (!svgRef.current || !graphData.nodes.length) {
+    if (activeView !== 'mindmap' || !svgRef.current || !graphData.nodes.length) {
         const svg = d3.select(svgRef.current);
         svg.selectAll('*').remove();
         return;
@@ -87,8 +104,8 @@ function App() {
       .selectAll('g')
       .data(graphData.nodes)
       .join('g')
-      .style('cursor', 'pointer') // Change cursor on hover to indicate it's clickable
-      .on('click', handleNodeClick) // Attach the click handler
+      .style('cursor', 'pointer')
+      .on('click', handleNodeClick)
       .call(d3.drag()
         .on('start', dragstarted)
         .on('drag', dragged)
@@ -139,11 +156,12 @@ function App() {
     return () => {
       simulation.stop();
     };
-  }, [graphData]);
+  }, [graphData, activeView]); // Re-run effect when activeView changes
+
+  const currentCard = graphData.nodes[currentCardIndex];
 
   return (
     <div className="app-layout">
-      {/* --- MODAL FOR DISPLAYING NODE SUMMARY --- */}
       {selectedNode && (
         <div className="modal-overlay" onClick={() => setSelectedNode(null)}>
           <div className="modal-content" onClick={e => e.stopPropagation()}>
@@ -160,8 +178,18 @@ function App() {
 
       <header>
         <div className="header-tabs">
-          <span className="header-tab active">Mind Map</span>
-          <span className="header-tab">Archived</span>
+          <span 
+            className={`header-tab ${activeView === 'mindmap' ? 'active' : ''}`}
+            onClick={() => setActiveView('mindmap')}
+          >
+            Mind Map
+          </span>
+          <span 
+            className={`header-tab ${activeView === 'flashcards' ? 'active' : ''}`}
+            onClick={() => setActiveView('flashcards')}
+          >
+            Flashcards
+          </span>
         </div>
       </header>
       <aside>
@@ -187,15 +215,44 @@ function App() {
       </aside>
       <main>
         {isLoading && <div className="loading-overlay"><div></div></div>}
+        
         {!isLoading && graphData.nodes.length === 0 && (
           <div className="placeholder-text">
             <div>
-              <p>No mind map yet</p>
+              <p>No data yet</p>
               <p>Enter some notes and click "Generate Mind Map"</p>
             </div>
           </div>
         )}
-        <svg ref={svgRef} className="mind-map-svg" />
+
+        {/* --- CONDITIONAL RENDERING FOR VIEWS --- */}
+        {!isLoading && graphData.nodes.length > 0 && (
+          <>
+            {activeView === 'mindmap' && (
+              <svg ref={svgRef} className="mind-map-svg" />
+            )}
+
+            {activeView === 'flashcards' && (
+              <div className="flashcard-view">
+                <div className="flashcard-container" onClick={() => setIsFlipped(!isFlipped)}>
+                  <div className={`flashcard ${isFlipped ? 'is-flipped' : ''}`}>
+                    <div className="flashcard-front">
+                      {currentCard.id}
+                    </div>
+                    <div className="flashcard-back">
+                      {currentCard.summary}
+                    </div>
+                  </div>
+                </div>
+                <div className="flashcard-nav">
+                  <button onClick={handlePrevCard}>&larr; Previous</button>
+                  <span>{currentCardIndex + 1} / {graphData.nodes.length}</span>
+                  <button onClick={handleNextCard}>Next &rarr;</button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
       </main>
     </div>
   );
