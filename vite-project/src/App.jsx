@@ -3,14 +3,122 @@ import * as d3 from 'd3';
 import { generateMindMapData } from './ai-logic.js';
 import './index.css';
 
+// --- VOICE RECORDER & TRANSCRIPTION COMPONENT ---
+function VoiceView() {
+  const [isRecording, setIsRecording] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
+  const [transcription, setTranscription] = useState('');
+  const mediaRecorderRef = useRef(null);
+  const audioChunksRef = useRef([]);
+
+  const handleStartRecording = async () => {
+    setTranscription('');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mediaRecorder = new MediaRecorder(stream);
+      mediaRecorderRef.current = mediaRecorder;
+
+      mediaRecorder.addEventListener('dataavailable', (event) => {
+        audioChunksRef.current.push(event.data);
+      });
+
+      mediaRecorder.addEventListener('stop', handleStopRecording);
+
+      audioChunksRef.current = [];
+      mediaRecorder.start();
+      setIsRecording(true);
+    } catch (err) {
+      console.error("Error accessing microphone:", err);
+      alert("Could not access microphone. Please ensure permission is granted.");
+    }
+  };
+
+  const handleStopRecording = async () => {
+    if (mediaRecorderRef.current) {
+      mediaRecorderRef.current.stop();
+      // The transcription logic will be triggered by the 'stop' event listener
+      setIsRecording(false);
+      setIsTranscribing(true);
+
+      const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+      await transcribeAudio(audioBlob);
+
+      // Clean up the stream
+      mediaRecorderRef.current.stream.getTracks().forEach(track => track.stop());
+    }
+  };
+
+  const transcribeAudio = async (audioBlob) => {
+    const apiKey = import.meta.env.VITE_ELEVEN_LABS_API_KEY;
+    if (!apiKey) {
+      alert("ElevenLabs API key is not configured.");
+      setIsTranscribing(false);
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append('file', audioBlob, 'audio.webm');
+    // As per ElevenLabs API docs for speech-to-text
+    formData.append('model_id', 'scribe_v1'); 
+
+    try {
+      const response = await fetch('https://api.elevenlabs.io/v1/speech-to-text', {
+        method: 'POST',
+        headers: {
+          'xi-api-key': apiKey,
+        },
+        body: formData,
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(`API Error: ${errorData.detail?.message || response.statusText}`);
+      }
+
+      const result = await response.json();
+      setTranscription(result.text);
+    } catch (error) {
+      console.error("Error transcribing audio:", error);
+      setTranscription(`Error: ${error.message}`);
+    } finally {
+      setIsTranscribing(false);
+    }
+  };
+
+  return (
+    <div className="voice-view">
+      <div className="voice-controls">
+        <button
+          onClick={isRecording ? handleStopRecording : handleStartRecording}
+          className={`record-button ${isRecording ? 'recording' : ''}`}
+          disabled={isTranscribing}
+        >
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.49 6-3.31 6-6.72h-1.7z"></path>
+          </svg>
+          <span>{isRecording ? 'Stop Recording' : 'Start Recording'}</span>
+        </button>
+      </div>
+      <div className="transcription-container">
+        {isTranscribing && <div className="loading-spinner"></div>}
+        {!isTranscribing && (
+          <p className={!transcription ? 'placeholder' : ''}>
+            {transcription || 'Your transcribed text will appear here...'}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+
 function App() {
   const [noteText, setNoteText] = useState('');
   const [graphData, setGraphData] = useState({ nodes: [], links: [] });
   const [isLoading, setIsLoading] = useState(false);
   const [selectedNode, setSelectedNode] = useState(null);
   
-  // --- NEW STATE FOR FLASHCARDS ---
-  const [activeView, setActiveView] = useState('mindmap'); // 'mindmap' or 'flashcards'
+  const [activeView, setActiveView] = useState('mindmap');
   const [currentCardIndex, setCurrentCardIndex] = useState(0);
   const [isFlipped, setIsFlipped] = useState(false);
   
@@ -24,8 +132,8 @@ function App() {
     }
     setIsLoading(true);
     setGraphData({ nodes: [], links: [] });
-    setCurrentCardIndex(0); // Reset flashcard index
-    setIsFlipped(false); // Reset flip state
+    setCurrentCardIndex(0);
+    setIsFlipped(false);
     
     const result = await generateMindMapData(noteText);
     
@@ -38,14 +146,13 @@ function App() {
     setSelectedNode(d);
   };
 
-  // --- FLASHCARD NAVIGATION LOGIC ---
   const handleNextCard = () => {
-    setIsFlipped(false); // Unflip card on navigation
+    setIsFlipped(false);
     setCurrentCardIndex((prevIndex) => (prevIndex + 1) % graphData.nodes.length);
   };
 
   const handlePrevCard = () => {
-    setIsFlipped(false); // Unflip card on navigation
+    setIsFlipped(false);
     setCurrentCardIndex((prevIndex) => (prevIndex - 1 + graphData.nodes.length) % graphData.nodes.length);
   };
 
@@ -156,7 +263,7 @@ function App() {
     return () => {
       simulation.stop();
     };
-  }, [graphData, activeView]); // Re-run effect when activeView changes
+  }, [graphData, activeView]);
 
   const currentCard = graphData.nodes[currentCardIndex];
 
@@ -190,6 +297,12 @@ function App() {
           >
             Flashcards
           </span>
+           <span 
+            className={`header-tab ${activeView === 'voice' ? 'active' : ''}`}
+            onClick={() => setActiveView('voice')}
+          >
+            Voice
+          </span>
         </div>
       </header>
       <aside>
@@ -206,17 +319,12 @@ function App() {
               {isLoading ? 'Generating...' : 'Generate Mind Map'}
             </button>
           </div>
-          <div className="history-section">
-            <h2 className="section-title">History</h2>
-            <button className="sidebar-button">Biology</button>
-            <button className="sidebar-button">Abstract Algebra</button>
-          </div>
         </div>
       </aside>
       <main>
         {isLoading && <div className="loading-overlay"><div></div></div>}
         
-        {!isLoading && graphData.nodes.length === 0 && (
+        {activeView !== 'voice' && !isLoading && graphData.nodes.length === 0 && (
           <div className="placeholder-text">
             <div>
               <p>No data yet</p>
@@ -226,6 +334,8 @@ function App() {
         )}
 
         {/* --- CONDITIONAL RENDERING FOR VIEWS --- */}
+        {activeView === 'voice' && <VoiceView />}
+
         {!isLoading && graphData.nodes.length > 0 && (
           <>
             {activeView === 'mindmap' && (
@@ -259,3 +369,4 @@ function App() {
 }
 
 export default App;
+
