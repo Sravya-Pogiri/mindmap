@@ -4,7 +4,7 @@ import { generateMindMapData } from './ai-logic.js';
 import './index.css';
 
 // --- VOICE RECORDER & TRANSCRIPTION COMPONENT ---
-function VoiceView() {
+function VoiceView({ onGenerate }) {
   const [isRecording, setIsRecording] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [transcription, setTranscription] = useState('');
@@ -107,6 +107,14 @@ function VoiceView() {
           </p>
         )}
       </div>
+      <div className="generate-button-container" style={{ marginTop: '20px', textAlign: 'center' }}>
+        <button
+          onClick={() => onGenerate(transcription)}
+          disabled={!transcription.trim() || isTranscribing}
+        >
+          Generate Mind Map
+        </button>
+      </div>
     </div>
   );
 }
@@ -125,20 +133,33 @@ function App() {
   const svgRef = useRef();
   const simulationRef = useRef();
 
-  const handleProcessNote = async () => {
-    if (!noteText.trim()) {
+  const handleProcessNote = async (textOverride) => {
+    const textToProcess = typeof textOverride === 'string' ? textOverride : noteText;
+
+    if (!textToProcess.trim()) {
       alert("Please enter some notes first!");
       return;
     }
+
+    setActiveView('mindmap');
     setIsLoading(true);
     setGraphData({ nodes: [], links: [] });
     setCurrentCardIndex(0);
     setIsFlipped(false);
     
-    const result = await generateMindMapData(noteText);
+    const result = await generateMindMapData(textToProcess);
     
     setGraphData(result);
     setIsLoading(false);
+  };
+
+  const handleGenerateFromVoice = (transcription) => {
+    if (!transcription || !transcription.trim()) {
+        alert("Transcription is empty. Please record your voice first.");
+        return;
+    }
+    setNoteText(transcription);
+    handleProcessNote(transcription);
   };
 
   const handleNodeClick = (event, d) => {
@@ -315,7 +336,7 @@ function App() {
               onChange={(e) => setNoteText(e.target.value)}
               placeholder="Enter notes here..."
             />
-            <button onClick={handleProcessNote} disabled={isLoading}>
+            <button onClick={() => handleProcessNote()} disabled={isLoading}>
               {isLoading ? 'Generating...' : 'Generate Mind Map'}
             </button>
           </div>
@@ -334,7 +355,7 @@ function App() {
         )}
 
         {/* --- CONDITIONAL RENDERING FOR VIEWS --- */}
-        {activeView === 'voice' && <VoiceView />}
+        {activeView === 'voice' && <VoiceView onGenerate={handleGenerateFromVoice} />}
 
         {!isLoading && graphData.nodes.length > 0 && (
           <>
@@ -369,4 +390,3 @@ function App() {
 }
 
 export default App;
-
