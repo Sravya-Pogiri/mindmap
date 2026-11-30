@@ -58,7 +58,6 @@ function VoiceView({ onGenerate }) {
 
     const formData = new FormData();
     formData.append('file', audioBlob, 'audio.webm');
-    // As per ElevenLabs API docs for speech-to-text
     formData.append('model_id', 'scribe_v1'); 
 
     try {

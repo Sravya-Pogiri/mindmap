@@ -94,9 +94,7 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
 // Initialize the Gemini client
 const genAI = new GoogleGenerativeAI(import.meta.env.VITE_GEMINI_API_KEY);
 
-// This function gets a summary AND a fact-check for each concept in one call.
 async function enhanceNodeData(nodes, contextText) {
-  // Get the Gemini model with JSON output configuration
   const model = genAI.getGenerativeModel({
     model: "gemini-2.5-flash",
     generationConfig: { responseMimeType: "application/json" },
@@ -119,13 +117,12 @@ async function enhanceNodeData(nodes, contextText) {
       
       return { 
         ...node, 
-        isIncorrect: !jsonResult.isCorrect, // Map isCorrect:false to isIncorrect:true
+        isIncorrect: !jsonResult.isCorrect, 
         summary: jsonResult.summary 
       };
 
     } catch (error) {
       console.error("Error enhancing node with Gemini:", node.id, error);
-      // Provide a safe fallback if the API call fails
       return { 
         ...node, 
         isIncorrect: false, 
@@ -137,11 +134,9 @@ async function enhanceNodeData(nodes, contextText) {
   return enhancedNodes;
 }
 
-// This function generates the initial mind map structure and then enhances it.
 export async function generateMindMapData(noteText) {
   console.log("Sending text to Gemini for mind map generation:", noteText);
 
-  // Get the Gemini model with JSON output configuration
   const model = genAI.getGenerativeModel({
     model: "gemini-2.5-flash",
     generationConfig: { responseMimeType: "application/json" },
@@ -162,7 +157,7 @@ export async function generateMindMapData(noteText) {
     const response = result.response;
 
     const text = response.text();
-    console.log("Raw Gemini Response Text:", text); // <-- THIS IS THE KEY
+    console.log("Raw Gemini Response Text:", text); 
 
     const jsonData = JSON.parse(response.text());
     console.log("Gemini Response (Mind Map):", jsonData);
